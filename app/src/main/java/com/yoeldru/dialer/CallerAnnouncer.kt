@@ -55,6 +55,54 @@ object CallerAnnouncer {
 
     private val heb = Regex("[\\u05D0-\\u05EA]")
 
+    // ---------- נכתב: 2026-12-04 14:40 — הנמכת הצלצול בזמן הקראת השם ----------
+    private var appCtx: Context? = null
+    private var savedRingVolume = -1
+    private const val K_SAVED_RING = "saved_ring_volume"
+
+    /** מנמיך את הצלצול לכ-20% (לא משתיק) ושומר את העוצמה המקורית */
+    private fun duckRing() {
+        val ctx = appCtx ?: return
+        if (savedRingVolume >= 0) return
+        val am = ctx.getSystemService(AudioManager::class.java) ?: return
+        try {
+            val cur = am.getStreamVolume(AudioManager.STREAM_RING)
+            val max = am.getStreamMaxVolume(AudioManager.STREAM_RING)
+            val low = (max * 0.2).toInt().coerceAtLeast(1)
+            if (cur <= low) return
+            savedRingVolume = cur
+            ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putInt(K_SAVED_RING, cur).apply()
+            am.setStreamVolume(AudioManager.STREAM_RING, low, 0)
+        } catch (e: Exception) {
+            savedRingVolume = -1
+        }
+    }
+
+    /** מחזיר את עוצמת הצלצול המקורית */
+    private fun unduckRing() {
+        val ctx = appCtx ?: return
+        if (savedRingVolume < 0) return
+        try {
+            ctx.getSystemService(AudioManager::class.java)?.setStreamVolume(AudioManager.STREAM_RING, savedRingVolume, 0)
+        } catch (e: Exception) {
+        }
+        savedRingVolume = -1
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().remove(K_SAVED_RING).apply()
+    }
+
+    /** אם האפליקציה נסגרה באמצע — מחזירים את העוצמה ששמרנו */
+    fun restoreIfStuck(ctx: Context) {
+        if (savedRingVolume >= 0) return
+        val sp = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val v = sp.getInt(K_SAVED_RING, -1)
+        if (v < 0) return
+        try {
+            ctx.getSystemService(AudioManager::class.java)?.setStreamVolume(AudioManager.STREAM_RING, v, 0)
+        } catch (e: Exception) {
+        }
+        sp.edit().remove(K_SAVED_RING).apply()
+    }
+
     /** מנקה את שם איש הקשר להקראה: בלי אימוג'י/סימנים, ואם יש עברית — בלי המילים באנגלית */
     fun spokenName(raw: String): String {
         var s = raw.replace(Regex("[^\\p{L}\\p{N}\\s'\"׳״-]"), " ")
@@ -64,6 +112,8 @@ object CallerAnnouncer {
 
     /** קורא מתי שנכנסת שיחה */
     fun onIncoming(ctx: Context, number: String) {
+        appCtx = ctx.applicationContext
+        restoreIfStuck(ctx)
         if (!enabled(ctx)) return
         val am = ctx.getSystemService(AudioManager::class.java) ?: return
         // במצב שקט / רטט — לא מדברים
@@ -93,6 +143,7 @@ object CallerAnnouncer {
     /** עוצרים מיד (נענתה / נדחתה / הסתיימה) */
     fun stop() {
         handler.removeCallbacksAndMessages(null)
+        unduckRing()
         remaining = 0
         pendingText = null
         pendingRecording = null
@@ -126,12 +177,14 @@ object CallerAnnouncer {
         remaining--
         // הקלטה בקולך — עדיפה על הקראה ממוחשבת
         val rec = pendingRecording
+        duckRing() // עודכן: 2026-12-04 — מנמיכים את הצלצול בזמן שהשם נאמר
         if (rec != null && playFile(rec)) {
             if (remaining > 0) handler.postDelayed({ speakNext() }, 4500)
             return
         }
         val t = tts
         if (!ready || t == null) {
+            unduckRing()
             remaining++
             handler.postDelayed({ speakNext() }, 400)
             return
@@ -141,6 +194,7 @@ object CallerAnnouncer {
         } else {
             if (!hebrewAvailable) {
                 // אין קול עברי: עדיף לא להקריא בכלל מאשר להקריא עברית בקול זר
+                unduckRing()
                 stop()
                 return
             }
@@ -163,6 +217,7 @@ object CallerAnnouncer {
             )
             p.setDataSource(f.absolutePath)
             p.prepare()
+            if (!forTest) p.setOnCompletionListener { handler.postDelayed({ unduckRing() }, 300) }
             p.start()
             player = p
             true
@@ -223,6 +278,18 @@ object CallerAnnouncer {
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                         .build()
                 )
+                // כשההקראה מסתיימת — מחזירים את עוצמת הצלצול
+                tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) {
+                        if (utteranceId == "caller") handler.postDelayed({ unduckRing() }, 300)
+                    }
+
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        if (utteranceId == "caller") handler.post { unduckRing() }
+                    }
+                })
                 val r = tts?.setLanguage(Locale.forLanguageTag("he-IL")) ?: TextToSpeech.LANG_NOT_SUPPORTED
                 hebrewAvailable = r >= TextToSpeech.LANG_AVAILABLE || hebrewVoices().isNotEmpty()
                 applyVoice(null)

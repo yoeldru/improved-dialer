@@ -11,6 +11,7 @@ class DialerInCallService : InCallService() {
     override fun onCreate() {
         super.onCreate()
         CallManager.service = this
+        CallerAnnouncer.restoreIfStuck(this) // נכתב: 2026-12-04 — החזרת עוצמת צלצול אם נשארה מונמכת
         Notifications.createChannels(this)
     }
 
