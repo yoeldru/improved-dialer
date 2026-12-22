@@ -108,6 +108,29 @@ class DialerFragment : Fragment(R.layout.fragment_dialer) {
         refresh()
     }
 
+    // נכתב: 2026-12-22 08:30 — רענון אוטומטי כשנוספת שיחה ליומן (גם שיחה שחויגה מאפליקציה אחרת)
+    private val logObserver = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            if (isAdded && view != null) reload()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        try {
+            requireContext().contentResolver.registerContentObserver(android.provider.CallLog.Calls.CONTENT_URI, true, logObserver)
+        } catch (e: Exception) {
+        }
+    }
+
+    override fun onStop() {
+        try {
+            requireContext().contentResolver.unregisterContentObserver(logObserver)
+        } catch (e: Exception) {
+        }
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         MainActivity.pendingDial?.let {

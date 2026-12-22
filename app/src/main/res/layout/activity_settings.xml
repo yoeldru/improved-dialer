@@ -258,6 +258,15 @@
             android:layout_height="wrap_content"
             android:text="🎤 בדיקה: מה הטלפון שומע?" />
 
+        <!-- נכתב: 2026-12-22 08:35 — בדיקת יומן השיחות של הטלפון -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnCallLogCheck"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="🔎 בדיקת יומן השיחות" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnRecordings"
             style="@style/Widget.Material3.Button.OutlinedButton"

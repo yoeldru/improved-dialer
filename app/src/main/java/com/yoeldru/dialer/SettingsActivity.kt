@@ -136,6 +136,19 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
+        findViewById<MaterialButton>(R.id.btnCallLogCheck).setOnClickListener {
+            val report = CallLogRepo.debugReport(this)
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("🔎 8 השיחות האחרונות ביומן הטלפון")
+                .setMessage(report)
+                .setPositiveButton("סגור", null)
+                .setNeutralButton("העתק") { _, _ ->
+                    getSystemService(android.content.ClipboardManager::class.java)
+                        ?.setPrimaryClip(android.content.ClipData.newPlainText("calllog", report))
+                    PhoneUtils.toast(this, "הועתק")
+                }
+                .show()
+        }
         findViewById<MaterialButton>(R.id.btnRecordings).setOnClickListener {
             startActivity(Intent(this, RecordingsActivity::class.java))
         }
